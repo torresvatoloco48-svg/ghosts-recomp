@@ -34,6 +34,56 @@ jobs:
           open(p, "w", encoding="utf-8").write(s.replace(ancla, nuevo))
           PY
 
+      - name: Cambio de teclado (junto con la pantalla)
+        run: |
+          python3 - <<'PY'
+          p = "android/app/src/main/java/com/mw2/recomp/GameActivity.kt"
+          s = open(p, encoding="utf-8").read()
+          funcion = "override fun dispatchKeyEvent(event: KeyEvent): Boolean {"
+          mando = "if (pads.onKey(key)) {"
+          assert s.count(funcion) == 1 and s.count(mando) == 1, "no encontre donde poner el teclado"
+          codigo = """private val teclas = HashSet<Int>()
+
+              private val botones = mapOf(
+                  KeyEvent.KEYCODE_SPACE to NativeBridge.A, KeyEvent.KEYCODE_C to NativeBridge.B,
+                  KeyEvent.KEYCODE_R to NativeBridge.X, KeyEvent.KEYCODE_E to NativeBridge.X,
+                  KeyEvent.KEYCODE_Q to NativeBridge.Y, KeyEvent.KEYCODE_F to NativeBridge.LB,
+                  KeyEvent.KEYCODE_G to NativeBridge.RB, KeyEvent.KEYCODE_SHIFT_LEFT to NativeBridge.L3,
+                  KeyEvent.KEYCODE_V to NativeBridge.R3, KeyEvent.KEYCODE_ENTER to NativeBridge.START,
+                  KeyEvent.KEYCODE_ESCAPE to NativeBridge.START, KeyEvent.KEYCODE_TAB to NativeBridge.BACK,
+                  KeyEvent.KEYCODE_DPAD_UP to NativeBridge.UP, KeyEvent.KEYCODE_DPAD_DOWN to NativeBridge.DOWN,
+                  KeyEvent.KEYCODE_DPAD_LEFT to NativeBridge.LEFT, KeyEvent.KEYCODE_DPAD_RIGHT to NativeBridge.RIGHT,
+              )
+
+              private fun teclado(e: KeyEvent): Boolean {
+                  val d = e.device ?: return false
+                  if (d.isVirtual || d.keyboardType != android.view.InputDevice.KEYBOARD_TYPE_ALPHABETIC) return false
+                  val extra = listOf(KeyEvent.KEYCODE_W, KeyEvent.KEYCODE_A, KeyEvent.KEYCODE_S,
+                      KeyEvent.KEYCODE_D, KeyEvent.KEYCODE_J, KeyEvent.KEYCODE_K)
+                  if (e.keyCode !in botones && e.keyCode !in extra) return false
+                  if (e.action == KeyEvent.ACTION_DOWN) teclas.add(e.keyCode) else teclas.remove(e.keyCode)
+                  var mascara = 0
+                  for ((tecla, bit) in botones) if (tecla in teclas) mascara = mascara or bit
+                  fun eje(mas: Int, menos: Int) =
+                      (if (mas in teclas) 1f else 0f) - (if (menos in teclas) 1f else 0f)
+                  NativeBridge.nativePadConnected(0, true)
+                  NativeBridge.nativePadState(
+                      0, mascara,
+                      if (KeyEvent.KEYCODE_K in teclas) 255 else 0,
+                      if (KeyEvent.KEYCODE_J in teclas) 255 else 0,
+                      eje(KeyEvent.KEYCODE_D, KeyEvent.KEYCODE_A),
+                      eje(KeyEvent.KEYCODE_W, KeyEvent.KEYCODE_S),
+                      0f, 0f,
+                  )
+                  return true
+              }
+
+              """
+          s = s.replace(funcion, codigo + funcion)
+          s = s.replace(mando, "if (teclado(event)) return true\n            " + mando)
+          open(p, "w", encoding="utf-8").write(s)
+          PY
+
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
