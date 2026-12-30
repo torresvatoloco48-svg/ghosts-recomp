@@ -17,6 +17,23 @@ jobs:
     steps:
       - uses: actions/checkout@v6
 
+      - name: Cambio de camos (guardar y reemplazar texturas)
+        run: |
+          python3 - <<'PY'
+          p = "android/app/src/main/java/com/mw2/recomp/GameActivity.kt"
+          s = open(p, encoding="utf-8").read()
+          ancla = 'NativeBridge.nativeSetOption("MW2_FULLSCREEN", "1")'
+          assert s.count(ancla) == 1, "no encontre donde poner el cambio"
+          nuevo = ancla + """
+                  externalMediaDirs.firstOrNull()?.let { base ->
+                      val replace = java.io.File(base, "replace").apply { mkdirs() }
+                      NativeBridge.nativeSetOption("MW2_TEXTURE_REPLACE", replace.absolutePath)
+                      val dump = java.io.File(base, "dump")
+                      if (dump.isDirectory) NativeBridge.nativeSetOption("MW2_DUMP_TEXTURES", dump.absolutePath)
+                  }"""
+          open(p, "w", encoding="utf-8").write(s.replace(ancla, nuevo))
+          PY
+
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
